@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#f4e8cc">
+<meta name="description" content="派出所门口一棵树的春夏秋冬">
+<title>一树四季 · 派出所门口一棵树的春夏秋冬</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Ccircle cx='20' cy='20' r='19' fill='%239f3423'/%3E%3Cpath d='M20 33V9m0 16L9 15m11 6 11-10M10 24l10 4 9-5' fill='none' stroke='%23fff6de' stroke-width='2'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="style.css">
+<link rel="preload" as="image" fetchpriority="high" href="art/spring-photo.webp">
+<link rel="preload" as="image" fetchpriority="high" href="art/sky.webp">
+<link rel="preload" as="image" fetchpriority="high" href="art/spring.webp">
+</head>
+<body>
+<svg class="defs" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <symbol id="album" viewBox="0 0 24 24">
+      <rect x="2.6" y="4" width="18.8" height="16" rx="2"/>
+      <path d="m3 17 5-5 4 4 3.5-3.5 5.5 5.4"/><circle cx="15.6" cy="8.8" r="1.4"/>
+    </symbol>
+    <symbol id="repeat" viewBox="0 0 24 24"><path d="M4.7 9.7a8 8 0 1 1 .4 6.2M4 4.3v6.1h6.2"/></symbol>
+    <symbol id="close" viewBox="0 0 24 24"><path d="m5 5 14 14M5 19 19 5"/></symbol>
+    <symbol id="chev" viewBox="0 0 24 24"><path d="m9 5 7 7-7 7"/></symbol>
+    <symbol id="chop" viewBox="0 0 32 35">
+      <path fill="currentColor" d="M1 1 12 0 29 1Q32 1 31 6L32 28Q32 34 29 34L3 35Q0 34 1 30L0 8Z"/>
+      <g stroke="#fff5da" stroke-width="1.45" fill="none" stroke-linejoin="round" stroke-linecap="round">
+        <path d="M3 4Q16 2 28 4V31L4 32ZM7 7 24.7 6.6 25 15H7ZM13 7l-.1 3.5-2.8 2M18 7v4.8h4M7 18v11h5V18ZM7.5 23.4h4M15.8 19.1h8.4m-4-2v5M15 22h11m-11 3h11m-3-3v7h-2m-5-2.5 1.7 1.9"/>
+      </g>
+    </symbol>
+  </defs>
+</svg>
+<main id="work" aria-label="一树四季">
+  <div id="scenery" role="img" aria-label="春，树梢新绿，远山浮在薄雾里">
+    <canvas id="land"></canvas><canvas id="air"></canvas>
+  </div>
+  <div id="ending" hidden>
+    <h2>一树四季<svg class="seal" aria-hidden="true"><use href="#chop"/></svg></h2>
+    <div id="prints"></div>
+    <p>派出所门口一棵树的春夏秋冬</p>
+    <button id="again"><svg><use href="#repeat"/></svg>重播</button>
+  </div>
+  <div class="paper"></div>
+  <section id="inscription">
+    <h1><span>一</span><span>树</span><span>四</span><span>季</span></h1>
+    <div class="verse"><span id="line">枝头一点青</span><svg class="seal" aria-hidden="true"><use href="#chop"/></svg></div>
+  </section>
+  <div id="tools">
+    <button id="photos" aria-label="查看原照" aria-haspopup="dialog"><svg><use href="#album"/></svg>原照</button>
+    <button id="sound" aria-pressed="false" title="开启自然声" aria-label="开启自然声">
+      <svg class="waves" viewBox="0 0 24 24"><path d="M3 10v4"/><path d="M7.5 7v10"/><path d="M12 3v18"/><path d="M16.5 6v12"/><path d="M21 9v6"/><path class="slash" d="M3 3 21 21"/></svg>
+    </button>
+  </div>
+  <nav id="transport" aria-label="画卷播放">
+    <button id="toggle" aria-label="暂停" title="暂停">
+      <svg class="clock" viewBox="0 0 44 44"><circle cx="22" cy="22" r="19.7"/><circle id="elapsed" cx="22" cy="22" r="19.7" pathLength="100"/></svg>
+      <svg class="pause" viewBox="0 0 24 24"><path d="M8.5 5.8v12.4M15.5 5.8v12.4"/></svg>
+      <svg class="play" viewBox="0 0 24 24"><path d="M7 5 19 12 7 19Z"/></svg>
+    </button>
+    <div id="seasons">
+      <button aria-pressed="true">春</button><i></i>
+      <button aria-pressed="false">夏</button><i></i>
+      <button aria-pressed="false">秋</button><i></i>
+      <button aria-pressed="false">冬</button>
+    </div>
+    <button id="replay" title="重播" aria-label="重播"><svg><use href="#repeat"/></svg></button>
+  </nav>
+  <div id="status" class="visually-hidden" role="status"></div>
+  <button id="retry" hidden>加载失败，点击重试</button>
+  <div id="loading" role="status">画卷正在展开</div>
+</main>
+<dialog id="viewer" aria-label="四季原照">
+  <div class="lightbox">
+    <button id="dismiss" autofocus aria-label="关闭原照"><svg><use href="#close"/></svg></button>
+    <button id="prev" aria-label="上一张"><svg><use href="#chev"/></svg></button>
+    <img id="large" alt="">
+    <button id="next" aria-label="下一张"><svg><use href="#chev"/></svg></button>
+    <div id="picks"></div>
+  </div>
+</dialog>
+<script src="app.js"></script>
+</body>
+</html>
