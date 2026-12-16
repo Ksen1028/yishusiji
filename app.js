@@ -34,7 +34,10 @@ const images = media.map((pair, season) =>
   pair.map((src, photo) => {
     const img = new Image();
     img.fetchPriority = season === 0 ? 'high' : photo ? 'low' : 'auto';
-    img.src = src;
+    // Some static hosts only accept text files. Their seasonal bundles supply
+    // both images together, asynchronously, as embedded WebP data URLs.
+    if (typeof src === 'string') img.src = src;
+    else img.sourceReady = src;
     return img;
   }),
 );
@@ -47,7 +50,7 @@ const surface = canvas(1, 1),
   stencil = canvas(1, 1);
 const front = surface.getContext('2d'),
   maskContext = stencil.getContext('2d');
-let maskPixels, thresholds;
+let maskPixels, thresholds, springFlow;
 // Reuse a small, multi-scale value-noise field for feathered edges and ink absorption.
 const hash = rng(10904),
   values = Float32Array.from({ length: 65536 }, hash);
@@ -73,7 +76,9 @@ function paper() {
     p.data.set([244 - n, 243 - n, 239 - n, 132], 4 * i);
   }
   g.putImageData(p, 0, 0);
-  document.querySelector('.paper').style.backgroundImage = 'url(' + c.toDataURL() + ')';
+  c.toBlob(blob => {
+    if (blob) document.querySelector('.paper').style.backgroundImage = 'url(' + URL.createObjectURL(blob) + ')';
+  });
 }
 function setupMasks() {
   const { w, h, iw, ih, x, y } = size;
@@ -82,6 +87,7 @@ function setupMasks() {
     b = (stencil.height = Math.ceil(h * k));
   maskPixels = maskContext.createImageData(a, b);
   thresholds = new Float32Array(a * b);
+  springFlow = new Float32Array(a * b);
   for (let j = 0; j < b; j++)
     for (let i = 0; i < a; i++) {
       const u = ((i + 0.5) * w) / a,
@@ -90,6 +96,9 @@ function setupMasks() {
         ry = (v - y) / ih - 0.48;
       const n = fibers((8 * u) / ih, (8 * v) / ih);
       const d = Math.hypot(rx * 0.85, ry);
+      // Wash in from the sky and both banks, reaching the fork last.
+      const rim = Math.hypot(rx * 1.55, (ry - 0.05) * 1.2);
+      springFlow[i + j * a] = clamp(0.77 - rim * 0.68 + 0.15 * ry + n * 0.32, 0.26, 0.81);
       thresholds[i + j * a] = clamp(0.11 + Math.min(0.8, d * 0.72) + 0.52 * n + 0.045 * (hash() - 0.5), 0, 1);
     }
 }
@@ -135,26 +144,106 @@ function layout() {
   artwork.clear();
   setupMasks();
 }
+// Register the original fork and twin lamps against the painted landscape.
+// The valley does not move. Only the photographic part changes into ink.
+function springPhoto(layer, engraved) {
+  const { w, h, x, y, iw, ih } = size;
+  const pw = iw * 0.41, ph = ih;
+  const left = x + iw * 0.732 - pw * 0.582;
+  const top = y + ih * 0.769 - ph * 0.807;
+  const ctx = layer.getContext('2d');
+  ctx.scale(layer.width / w, layer.height / h);
+  if (!engraved) {
+    const cx = left + pw * 0.5, cy = y + 0.45 * ih;
+    const r = Math.min(pw * 0.492, ih * 0.402);
+    ctx.drawImage(frame(0), 0, 0, w, h);
+    // Cover the few painted twigs beyond the moon gate in a mist of the same silk.
+    const veil = canvas(layer.width, layer.height);
+    const haze = veil.getContext('2d');
+    haze.scale(layer.width / w, layer.height / h);
+    haze.drawImage(silk, 0, 0, w, h);
+    haze.globalCompositeOperation = 'destination-in';
+    const fade = haze.createRadialGradient(cx, cy - r * 0.4, r * 0.87, cx, cy - r * 0.4, r * 1.65);
+    fade.addColorStop(0, '#fff');
+    fade.addColorStop(0.48, '#ffffffe6');
+    fade.addColorStop(1, 'transparent');
+    haze.fillStyle = fade;
+    haze.fillRect(0, 0, w, h);
+    ctx.drawImage(veil, 0, 0, w, h);
+    const circle = radius => {
+      ctx.beginPath();
+      ctx.arc(cx, cy, radius, 0, tau);
+    };
+    circle(r * 1.028);
+    ctx.fillStyle = '#f6e8c8';
+    ctx.shadowColor = '#553b2040';
+    ctx.shadowBlur = r * 0.042;
+    ctx.shadowOffsetY = r * 0.008;
+    ctx.fill();
+    ctx.shadowColor = 'transparent';
+    for (const scale of [1.029, 1.008]) {
+      circle(r * scale);
+      ctx.strokeStyle = '#866337aa';
+      ctx.lineWidth = Math.max(0.65, r * 0.0038);
+      ctx.stroke();
+    }
+    circle(r);
+    ctx.clip();
+    ctx.drawImage(images[0][1], left, top, pw, ph);
+    const rim = ctx.createRadialGradient(cx, cy, r * 0.72, cx, cy, r);
+    rim.addColorStop(0, '#f2cd7c00');
+    rim.addColorStop(0.92, '#b979360e');
+    rim.addColorStop(1, '#55371642');
+    ctx.fillStyle = rim;
+    ctx.fillRect(cx - r, cy - r, 2 * r, 2 * r);
+    return;
+  }
+  ctx.drawImage(images[0][1], left, top, pw, ph);
+  {
+    // Keep the real branches crisp while the colour of the sky drains away.
+    ctx.globalCompositeOperation = 'color';
+    ctx.fillStyle = '#dbc699';
+    ctx.fillRect(left, top, pw, ph);
+    ctx.globalCompositeOperation = 'screen';
+    wash(ctx, top, top + ph, [[0,'#f6edda98'], [0.41,'#f1ece561'], [0.63,'#e7c68955'], [1,'#b8997124']], w);
+  }
+  const a = 256, b = 320, edge = canvas(a,b);
+  const g = edge.getContext('2d'), pixels = g.createImageData(a,b);
+  for (let j = 0; j < b; j++) {
+    for (let i = 0; i < a; i++) {
+      const u = (i + 0.5) / a, v = (j + 0.5) / b;
+      const stain = fibers(u * 6, v * 7) * 0.09;
+      const flank = Math.min(u, 1 - u) - 0.32 * (v - 0.47) ** 2;
+      const fade = smooth((flank + stain) / 0.16) *
+        smooth((v + stain) / 0.145) * smooth((1 - v + stain) / 0.15);
+      pixels.data[4 * (i + j * a) + 3] = 255 * fade;
+    }
+  }
+  g.putImageData(pixels, 0, 0);
+  ctx.globalCompositeOperation = 'destination-in';
+  ctx.drawImage(edge, left, top, pw, ph);
+  ctx.globalCompositeOperation = 'destination-over';
+  ctx.drawImage(frame(0), 0, 0, w, h);
+}
 function frame(index) {
   if (artwork.has(index)) return artwork.get(index);
   const { w, h, x, y, iw, ih, portrait } = size;
+  if (index < 0) {
+    const plate = canvas(land.width, land.height);
+    springPhoto(plate, index === -2);
+    artwork.set(index, plate);
+    return plate;
+  }
   const c = canvas(land.width, land.height),
     g = c.getContext('2d', { alpha: false });
   g.scale(c.width / w, c.height / h);
-  const img = images[Math.max(0, index)][0];
+  const img = images[index][0];
   const sheet = index === 3 ? '236,235,226' : '249,239,215';
   g.fillStyle = 'rgb(' + sheet + ')';
   g.fillRect(0, 0, w, h);
-  if (portrait || index === -1) {
-    const top = portrait ? y + ih * 0.19 : ih;
+  if (portrait) {
+    const top = y + ih * 0.19;
     g.drawImage(silk, 0, 0, w, top);
-    if (portrait && index === -1) {
-      g.save();
-      g.translate(0, top - 0.5);
-      g.scale(1, -1);
-      g.drawImage(silk, 0, -h, w, h);
-      g.restore();
-    }
     if (index === 3) {
       g.globalCompositeOperation = 'color';
       g.fillStyle = '#a7acb5';
@@ -187,87 +276,11 @@ function frame(index) {
     const layer = canvas(c.width, c.height),
       l = layer.getContext('2d');
     l.scale(c.width / w, c.height / h);
-    if (index === -1) {
-      // A moon gate outlines the photograph, framed by the unoccupied stretch of valley.
-      const sw = img.width * 0.396,
-        dw = portrait ? w : (sw / img.height) * ih * 1.16;
-      l.drawImage(img, 0, 0, sw, img.height, 0, y, dw, ih);
-      if (!portrait) {
-        const edge = l.createLinearGradient(0, 0, dw, 0);
-        edge.addColorStop(0, '#fff');
-        edge.addColorStop(0.68, '#fff');
-        edge.addColorStop(1, 'transparent');
-        l.globalCompositeOperation = 'destination-in';
-        l.fillStyle = edge;
-        l.fillRect(0, y, dw, ih);
-      }
-      l.globalCompositeOperation = 'destination-in';
-      wash(
-        l,
-        y,
-        y + ih,
-        [
-          [0, 'transparent'],
-          [0.39, 'transparent'],
-          [0.56, '#ffffffb5'],
-          [1, '#ffffffcd'],
-        ],
-        w,
-      );
-    } else {
-      l.drawImage(img, x, y, iw, ih + 0.5);
-      l.globalCompositeOperation = 'destination-in';
-      wash(
-        l,
-        y,
-        y + ih,
-        [
-          [0, 'transparent'],
-          [0.063, '#fff'],
-          [1, '#fff'],
-        ],
-        w,
-      );
-    }
+    l.drawImage(img, x, y, iw, ih + 0.5);
+    l.globalCompositeOperation = 'destination-in';
+    wash(l, y, y + ih, [[0, 'transparent'], [0.063, '#fff'], [1, '#fff']], w);
     g.drawImage(layer, 0, 0, w, h);
   } else g.drawImage(img, x, y, iw, ih + 0.5);
-  if (index === -1) {
-    const cx = x + iw * 0.694,
-      cy = y + ih * (portrait ? 0.466 : 0.5);
-    const r = ih * (portrait ? 0.398 : 0.406);
-    const circle = (radius) => {
-      g.beginPath();
-      g.arc(cx, cy, radius, 0, tau);
-    };
-    g.save();
-    circle(r * 1.034);
-    g.fillStyle = '#f8edcf';
-    g.shadowColor = '#583f2059';
-    g.shadowBlur = r * 0.06;
-    g.shadowOffsetY = r * 0.015;
-    g.fill();
-    g.shadowColor = 'transparent';
-    for (const [scale, line] of [
-      [1.035, 0.004],
-      [1.017, 0.0025],
-      [1, 0.005],
-    ]) {
-      circle(r * scale);
-      g.strokeStyle = '#896536b0';
-      g.lineWidth = Math.max(0.6, line * r);
-      g.stroke();
-    }
-    circle(r);
-    g.clip();
-    g.drawImage(images[0][1], cx - r - 1, cy - r * 1.254, r * 2 + 2, r * 2.67 + 2);
-    const rim = g.createRadialGradient(cx, cy, r * 0.78, cx, cy, r);
-    rim.addColorStop(0, '#ecb55808');
-    rim.addColorStop(0.93, '#c391460f');
-    rim.addColorStop(1, '#4c361c42');
-    g.fillStyle = rim;
-    g.fillRect(cx - r, cy - r, r * 2, r * 2);
-    g.restore();
-  }
   // Allow the path to run down into the unpainted lower margin.
   wash(
     g,
@@ -291,6 +304,10 @@ function frame(index) {
     ],
     w,
   );
+  if (index > 0) {
+    artwork.delete(-1);
+    artwork.delete(-2);
+  }
   if (artwork.size >= 3) artwork.delete(artwork.keys().next().value);
   artwork.set(index, c);
   return c;
@@ -304,20 +321,29 @@ function paint(index, from = null, amount = 1) {
     main.drawImage(target, 0, 0);
     return;
   }
-  // Fade locally over several seconds. The soft edge advances from the rim inwards
-  // on the photo, then out from the canopy as each new season takes hold.
-  const spread = 4 * amount * (1 - amount) * (from === -1 ? -1 : 1);
-  const washBase = smooth(amount) * 0.16;
-  for (let i = 0; i < thresholds.length; i++) {
-    const local = amount + (0.45 - thresholds[i]) * spread;
-    maskPixels.data[i * 4 + 3] = 255 * (washBase + 0.84 * smooth(local));
+  if (from === -1) {
+    main.drawImage(frame(-1), 0, 0);
+    main.globalAlpha = smooth(amount / 0.55);
+    main.drawImage(frame(-2), 0, 0);
+    main.globalAlpha = 1;
+    // A narrow, soft front avoids two full tree silhouettes on top of each other.
+    for (let i = 0; i < springFlow.length; i++) {
+      maskPixels.data[i * 4 + 3] = 255 * smooth((amount - springFlow[i] + 0.19) / 0.38);
+    }
+  } else {
+    const spread = 4 * amount * (1 - amount);
+    const washBase = smooth(amount) * 0.16;
+    for (let i = 0; i < thresholds.length; i++) {
+      const local = amount + (0.45 - thresholds[i]) * spread;
+      maskPixels.data[i * 4 + 3] = 255 * (washBase + 0.84 * smooth(local));
+    }
+    main.drawImage(from === 'snapshot' ? before : frame(from), 0, 0);
   }
   maskContext.putImageData(maskPixels, 0, 0);
   front.globalCompositeOperation = 'copy';
   front.drawImage(target, 0, 0);
   front.globalCompositeOperation = 'destination-in';
   front.drawImage(stencil, 0, 0, land.width, land.height);
-  main.drawImage(from === 'snapshot' ? before : frame(from), 0, 0);
   main.drawImage(surface, 0, 0);
 }
 
@@ -392,7 +418,7 @@ function leaf(x, y, angle, len, thickness, color) {
 }
 function bird(t) {
   const { x, y, iw, ih, portrait, w } = size;
-  const u = clamp((t - 1.6) / 8.6);
+  const u = clamp((t - 0.64) / 3.93);
   const bx = portrait ? w * (0.04 + u * 0.94) : x + iw * (0.39 + 0.59 * u);
   const by =
     y +
@@ -471,7 +497,7 @@ function atmosphere(index, seconds, age, opacity) {
     findLeaves(index);
     for (const [u, v, k, f] of canopy[index]) {
       const gust = Math.sin(u * 15 + v * 8 + t * 1.95);
-      const born = summer ? 1 : smooth((age - 1 - f * 3.1) / 1.3);
+      const born = summer ? 1 : smooth((age - 2.4 - f * 1.55) / 1.02);
       if (born <= 0) continue;
       const flicker = Math.sin(t * (1.7 + f) + k * tau + gust);
       sky.globalAlpha = opacity * (0.5 + flicker * 0.33) * born;
@@ -648,14 +674,14 @@ const descriptions = [
 const keys = Array.from($('seasons').querySelectorAll('button'));
 const reduce = matchMedia('(prefers-reduced-motion: reduce)');
 const viewer = $('viewer');
-// Seconds. Give each fully painted season a still interval as well as a long dissolve.
-const starts = [0, 13, 23, 33];
-const photoHold = 2.4,
-  entrance = 4.9,
+// Seconds from the first frame. The final four prints settle 2.4s after finish.
+const starts = [0, 5.6, 9.6, 13.6];
+const photoHold = 1,
+  entrance = 3,
   springReady = photoHold + entrance;
-const change = 4.4,
-  manualChange = 2,
-  finish = 43.5;
+const change = 1.85,
+  manualChange = 1.6,
+  finish = 17.6;
 function seasonAt(t) {
   return t >= starts[3] ? 3 : t >= starts[2] ? 2 : t >= starts[1] ? 1 : 0;
 }
@@ -717,7 +743,9 @@ function redraw() {
     paint(base, from, p);
     drawn = token;
   }
-  const incoming = smooth((p - 0.1) / 0.8);
+  // Prepare the underpainting during the opening still, not mid-dissolve.
+  if (base === -1 && time > 0.12 && !artwork.has(-2)) frame(-2);
+  const incoming = from === -1 ? smooth((p - 0.45) / 0.55) : smooth((p - 0.1) / 0.8);
   const previous = hand ? hand.previous : from;
   const between = previous !== null && previous >= 0 && previous !== target;
   const caption = between && p < 0.5 ? previous : target;
@@ -729,7 +757,7 @@ function redraw() {
   $('elapsed').style.strokeDashoffset = 100 - (100 * time) / finish;
   sky.clearRect(0, 0, size.w, size.h);
   if (reduce.matches || base < 0) return;
-  const fadeOut = smooth((finish - time) / 1.55);
+  const fadeOut = smooth((finish - time) / 0.85);
   if (between) {
     const age = hand ? hand.age + p * manualChange : time - starts[previous];
     atmosphere(previous, skyTime, age, 1 - incoming);
@@ -913,6 +941,10 @@ new ResizeObserver(() => {
   if (size.w !== work.clientWidth || size.h !== work.clientHeight) resize();
 }).observe(work);
 async function waitForImage(image) {
+  if (image.sourceReady) {
+    image.src = await image.sourceReady;
+    delete image.sourceReady;
+  }
   const url = image.src;
   const attempts = /^https?:/.test(url) ? 3 : 1;
   for (let i = 0; i < attempts; i++) {

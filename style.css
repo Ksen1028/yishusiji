@@ -424,7 +424,7 @@ h1 span:last-child {
   background: radial-gradient(ellipse at center, #fff9ed, #f1e6cd);
   gap: 4vh;
   padding: 4vh 4vw calc(4vh + var(--safe));
-  animation: appear 2.1s ease-in-out both;
+  animation: appear 1.08s ease-in-out both;
 }
 #ending h2 {
   position: relative;
@@ -467,8 +467,8 @@ h1 span:last-child {
   padding: 0.47vw;
   background: #fffdf5;
   box-shadow: 0 4px 18px #6045191f;
-  animation: openPrint 1.55s ease-in-out both;
-  animation-delay: calc(0.9s + var(--i) * 0.7s);
+  animation: openPrint 0.91s ease-in-out both;
+  animation-delay: calc(0.36s + var(--i) * 0.34s);
 }
 #prints span {
   position: absolute;
@@ -494,12 +494,12 @@ h1 span:last-child {
   visibility: hidden;
   pointer-events: none;
   transition:
-    opacity 1.05s ease-in,
-    visibility 0s 1.05s;
+    opacity 0.7s ease-in,
+    visibility 0s 0.7s;
 }
 #ending p,
 #again {
-  animation: appear 1.35s 3.2s ease-in-out both;
+  animation: appear 0.88s 1.52s ease-in-out both;
 }
 @keyframes appear {
   from {
