@@ -912,12 +912,25 @@ function resize() {
 new ResizeObserver(() => {
   if (size.w !== work.clientWidth || size.h !== work.clientHeight) resize();
 }).observe(work);
-function waitForImage(image) {
-  if (image.complete) return image.naturalWidth ? Promise.resolve() : Promise.reject();
-  return new Promise((yes, no) => {
-    image.onload = yes;
-    image.onerror = no;
-  });
+async function waitForImage(image) {
+  const url = image.src;
+  const attempts = /^https?:/.test(url) ? 3 : 1;
+  for (let i = 0; i < attempts; i++) {
+    if (i) {
+      await new Promise((done) => setTimeout(done, i * 900));
+      image.src = url + '?retry=' + i;
+    }
+    if (!image.complete) {
+      await new Promise((done) => {
+        image.onload = image.onerror = () => {
+          image.onload = image.onerror = null;
+          done();
+        };
+      });
+    }
+    if (image.naturalWidth) return;
+  }
+  throw new Error('图片未能加载');
 }
 $('retry').onclick = () => location.reload();
 paper();
